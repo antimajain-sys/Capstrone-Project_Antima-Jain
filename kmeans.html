@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K-means explorer | CSA4008</title>
+<style>
+body{font-family:system-ui,sans-serif;line-height:1.5;max-width:640px;margin:auto;padding:16px;color:#1c2430;background:#fff}
+nav a{margin-right:16px}a{color:#0b5cad}
+svg{width:100%;height:auto;border:1px solid #ccd3dc;border-radius:8px}
+button,select{font:inherit;padding:8px 12px;margin:4px 4px 4px 0}
+#status{font-weight:600}
+</style>
+</head>
+<body>
+<nav><a href="index.html">Home</a><a href="hi.html" lang="hi">हिन्दी</a></nav>
+<h1>K-means explorer</h1>
+<p>Synthetic points only. Before each step, predict: will the within-cluster sum of squares (WCSS) fall or stay the same?</p>
+<label>Clusters (K) <select id="k"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+<label>Starting position <select id="start"><option>A</option><option>B</option></select></label>
+<div><button id="step">Assign points</button><button id="reset">Reset</button></div>
+<p id="status" aria-live="polite"></p>
+<svg id="plot" viewBox="0 0 400 400" role="img" aria-label="Scatter plot of points and centroids"></svg>
+<p>Colour and shape show the cluster. Large outlined markers are centroids.</p>
+<h2>Compare starting positions</h2>
+<p id="results">No run has finished yet.</p>
+<script>
+function rng(seed){return function(){seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};}
+const r=rng(4008), points=[];
+[[100,110],[290,120],[190,300]].forEach(c=>{
+  for(let i=0;i<30;i++) points.push({x:c[0]+(r()-.5)*130,y:c[1]+(r()-.5)*130,c:-1});
+});
+const colours=['#0b5cad','#c0520a','#1d7a46','#8a3ffc','#b4235a'];
+const $=id=>document.getElementById(id);
+let centres,phase,previous,iteration,done;
+const finals={};
+
+function reset(){
+  const k=+$('k').value, pick=rng($('start').value==='A'?11:97), used=new Set();
+  centres=[];
+  while(centres.length<k){
+    const i=Math.floor(pick()*points.length);
+    if(!used.has(i)){used.add(i);centres.push({x:points[i].x,y:points[i].y});}
+  }
+  points.forEach(p=>p.c=-1);
+  phase='assign';previous=null;iteration=0;done=false;
+  $('step').disabled=false;$('step').textContent='Assign points';
+  $('status').textContent='Starting centroids placed.';
+  draw();
+}
+const d2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
+const wcss=()=>points.reduce((s,p)=>s+d2(p,centres[p.c]),0);
+
+function report(text){
+  const now=wcss();
+  let change='';
+  if(previous!==null) change=' Change: '+Math.round(now-previous).toLocaleString('en-IN')+'.';
+  previous=now;
+  $('status').textContent=text+' WCSS: '+Math.round(now).toLocaleString('en-IN')+'.'+change;
+}
+
+function step(){
+  if(done) return;
+  if(phase==='assign'){
+    let moved=0;
+    points.forEach(p=>{
+      let best=0;
+      centres.forEach((c,i)=>{if(d2(p,c)<d2(p,centres[best]))best=i;});
+      if(best!==p.c)moved++;
+      p.c=best;
+    });
+    if(moved===0){
+      done=true;$('step').disabled=true;
+      report('Converged after '+iteration+' centroid updates.');
+      const key='K='+$('k').value+', start '+$('start').value;
+      finals[key]=Math.round(previous);
+      $('results').textContent=Object.entries(finals).map(([a,b])=>a+': WCSS '+b.toLocaleString('en-IN')).join(' | ');
+    }else{
+      report(moved+' points changed cluster.');
+      phase='update';$('step').textContent='Move centroids';
+    }
+  }else{
+    centres.forEach((c,i)=>{
+      const own=points.filter(p=>p.c===i);
+      if(own.length){
+        c.x=own.reduce((s,p)=>s+p.x,0)/own.length;
+        c.y=own.reduce((s,p)=>s+p.y,0)/own.length;
+      }
+    });
+    iteration++;
+    report('Centroids moved.');
+    phase='assign';$('step').textContent='Assign points';
+  }
+  draw();
+}
+
+function marker(x,y,i,size,fill,stroke){
+  const style=' fill="'+fill+'" stroke="'+stroke+'" stroke-width="2"/>';
+  if(i<0||i===0) return '<circle cx="'+x+'" cy="'+y+'" r="'+size+'"'+style;
+  if(i===1) return '<rect x="'+(x-size)+'" y="'+(y-size)+'" width="'+2*size+'" height="'+2*size+'"'+style;
+  const shapes={2:[[0,-1.3],[1.2,.9],[-1.2,.9]],3:[[0,-1.4],[1.4,0],[0,1.4],[-1.4,0]],4:[[-1,-1],[1,-1],[0,1.3]]};
+  return '<polygon points="'+shapes[i].map(s=>(x+s[0]*size)+','+(y+s[1]*size)).join(' ')+'"'+style;
+}
+function draw(){
+  let out=points.map(p=>{const col=p.c<0?'#7b8794':colours[p.c];return marker(p.x,p.y,p.c,4,col,col);}).join('');
+  out+=centres.map((c,i)=>marker(c.x,c.y,i,10,colours[i],'#000')).join('');
+  $('plot').innerHTML=out;
+}
+$('step').onclick=step;$('reset').onclick=reset;$('k').onchange=reset;$('start').onchange=reset;
+reset();
+</script>
+</body>
+</html>
